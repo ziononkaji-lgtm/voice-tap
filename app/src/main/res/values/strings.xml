@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ボイスタップ</string>
+    <string name="accessibility_description">音声コマンドに応じて、登録した画面座標へタップを実行します。</string>
+</resources>

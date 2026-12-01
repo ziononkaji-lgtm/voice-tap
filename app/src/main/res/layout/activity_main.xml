@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ボイスタップ"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="ゲーム中に音声で「ダウン」「コール」「レイズ」と言うと、登録した位置のボタンをタップします。判断は自分で、声は指の代わりです。"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="1. 権限の設定"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvOverlayStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="オーバーレイ権限：確認中"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnOverlaySettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="オーバーレイ権限の設定を開く" />
+
+        <TextView
+            android:id="@+id/tvA11yStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="ユーザー補助：確認中"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnA11ySettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ユーザー補助の設定を開く（ボイスタップをON）" />
+
+        <TextView
+            android:id="@+id/tvMicStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="マイク権限：確認中"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnMicPermission"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="マイク権限を許可する" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="2. オーバーレイ"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnStartOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="オーバーレイを開始する" />
+
+        <Button
+            android:id="@+id/btnStopOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="オーバーレイを停止する" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="3. ボタンの位置登録"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnRegister"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="位置を登録する" />
+
+        <TextView
+            android:id="@+id/tvCoords"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="登録済み座標：なし"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="4. ボタンの管理"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="ボタンを自分で追加・削除できます。追加したボタンは「位置を登録する」でマーカーを合わせて使います。"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/llButtons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <EditText
+            android:id="@+id/etNewName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="ボタンの名前（例：確定）"
+            android:inputType="text"
+            android:textSize="15sp" />
+
+        <EditText
+            android:id="@+id/etNewCommands"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="音声の言葉（複数はカンマ区切り。例：カクテイ,オッケー）"
+            android:inputType="text"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnAddButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ボタンを追加" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="使い方"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="①上の3つの権限をすべて有効にします。\n②「位置を登録する」を押すと、ゲーム画面の上に「ダウン」「コール」「レイズ」のマーカーが出ます。ゲームを開いて、各マーカーを対応するボタンの中心にドラッグし、「保存して終了」を押します。\n③ゲーム中は画面端の緑のマイクボタンをタップしてから、「ダウン」「コール」「レイズ」のどれかを発声してください。認識した位置をタップします。\n④コマンドに一致しない言葉ではタップしません。認識結果は画面下に表示されます。\n\n※最初はフリーロールや練習卓で試してください。ゲーム側の規約で外部ツールが制限されている場合があります。"
+            android:textSize="14sp" />
+
+    </LinearLayout>
+</ScrollView>

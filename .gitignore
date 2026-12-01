@@ -1,0 +1,10 @@
+# 署名キーとローカル設定は公開しない
+debug.keystore
+local.properties
+
+# ビルド成果物
+voice-tap.apk
+voice-tap.apk.idsig
+manual-build/
+app/build/
+.gradle/
