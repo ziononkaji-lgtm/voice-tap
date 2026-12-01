@@ -28,7 +28,9 @@
 
 ## インストール
 
-`voice-tap.apk` を端末に送って開き、インストールしてください（提供元不明アプリの許可が必要な場合があります）。詳しい手順と使い方は [ボイスタップの使い方.txt](ボイスタップの使い方.txt) に、小学生でもわかるように詳しく書いてあります。
+[Releasesページ](https://github.com/ziononkaji-lgtm/voice-tap/releases/tag/v1.0)から `APK.apk` をダウンロードして開き、インストールしてください（提供元不明アプリの許可が必要な場合があります）。直接ダウンロードはこちら：[APK.apk](https://github.com/ziononkaji-lgtm/voice-tap/releases/download/v1.0/APK.apk)
+
+詳しい手順と使い方は [ボイスタップの使い方.txt](ボイスタップの使い方.txt) に、小学生でもわかるように詳しく書いてあります。
 
 最初の設定は3つです（アプリ画面の案内どおり）：
 
