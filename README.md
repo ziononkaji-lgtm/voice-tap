@@ -37,7 +37,7 @@
 
 ## インストール
 
-[Releasesページ](https://github.com/ziononkaji-lgtm/voice-tap/releases/tag/v1.1)から `APK.apk` をダウンロードして開き、インストールしてください（提供元不明アプリの許可が必要な場合があります）。直接ダウンロードはこちら：[APK.apk](https://github.com/ziononkaji-lgtm/voice-tap/releases/download/v1.1/APK.apk)
+[Releasesページ](https://github.com/ziononkaji-lgtm/voice-tap/releases/tag/%EF%BD%961.1)から `voice-tap.apk` をダウンロードして開き、インストールしてください（提供元不明アプリの許可が必要な場合があります）。直接ダウンロードはこちら：[voice-tap.apk](https://github.com/ziononkaji-lgtm/voice-tap/releases/download/%EF%BD%961.1/voice-tap.apk)
 
 詳しい手順と使い方は [ボイスタップの使い方.txt](ボイスタップの使い方.txt) に、小学生でもわかるように詳しく書いてあります。
 
