@@ -97,6 +97,26 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="常時聞き取りモード：合言葉「タップ」のあとに続けてコマンドを言うと、マイクボタンを押さなくてもタップします（例：「タップ、ダウン」）。電池の減りは早くなります。"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnAlwaysOn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="常時聞き取りを開始する" />
+
+        <Button
+            android:id="@+id/btnAlwaysOff"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="常時聞き取りを停止する" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:text="3. ボタンの位置登録"
             android:textSize="18sp"

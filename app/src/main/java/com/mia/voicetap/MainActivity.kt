@@ -72,6 +72,18 @@ class MainActivity : Activity() {
             stopService(Intent(this, OverlayService::class.java))
             toast("オーバーレイを停止しました")
         }
+        findViewById<Button>(R.id.btnAlwaysOn).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                toast("先にオーバーレイ権限を許可してください")
+                return@setOnClickListener
+            }
+            OverlayService.startAlways(this)
+            toast("常時聞き取りを開始しました。「タップ、ダウン」のように言ってください")
+        }
+        findViewById<Button>(R.id.btnAlwaysOff).setOnClickListener {
+            OverlayService.stopAlways(this)
+            toast("常時聞き取りを停止しました")
+        }
         findViewById<Button>(R.id.btnRegister).setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 toast("先にオーバーレイ権限を許可してください")

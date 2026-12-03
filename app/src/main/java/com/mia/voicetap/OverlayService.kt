@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -39,8 +40,22 @@ class OverlayService : Service() {
     private var micParams: WindowManager.LayoutParams? = null
     private var micBg: GradientDrawable? = null
 
+    // 常時聞き取りの切替ボタン（オーバーレイ上から直接ON/OFFする）
+    private var alwaysToggle: TextView? = null
+    private var alwaysToggleBg: GradientDrawable? = null
+
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
+
+    // 常時聞き取りモード（合言葉「タップ」＋コマンド）
+    private var alwaysMode = false
+    private var armedUntilMs = 0L
+    private var lastExecMs = 0L
+    private var useOnDevice = false
+    private var consecutiveErrors = 0
+    private val restartSession = Runnable {
+        if (alwaysMode && !registering && !listening) beginSession()
+    }
 
     // ゲーム中は通常のToastが表示されない場合があるため、結果表示はオーバーレイでも出す
     private var statusView: TextView? = null
@@ -60,11 +75,14 @@ class OverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundNotification()
         showMicButton()
+        showAlwaysToggle()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_REGISTER -> startRegistration()
+            ACTION_ALWAYS_ON -> startAlwaysMode()
+            ACTION_ALWAYS_OFF -> stopAlwaysMode()
             ACTION_STOP -> {
                 endRegistration(save = false)
                 stopSelf()
@@ -74,11 +92,14 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        statusHandler.removeCallbacks(restartSession)
         recognizer?.destroy()
         recognizer = null
         endRegistration(save = false)
         micButton?.let { runCatching { windowManager.removeView(it) } }
         micButton = null
+        alwaysToggle?.let { runCatching { windowManager.removeView(it) } }
+        alwaysToggle = null
         statusHandler.removeCallbacks(hideStatus)
         statusView?.let { runCatching { windowManager.removeView(it) } }
         statusView = null
@@ -129,9 +150,39 @@ class OverlayService : Service() {
         }
         val params = overlayParams(size, size, dp(16), dp(200))
         micParams = params
-        attachDrag(view, params) { startListening() }
+        attachDrag(view, params) { onMicTapped() }
         windowManager.addView(view, params)
         micButton = view
+    }
+
+    /** 常時聞き取りの切替ボタンをマイクボタンの下に表示する（ドラッグ移動可、タップでON/OFF）。 */
+    private fun showAlwaysToggle() {
+        if (alwaysToggle != null) return
+        val size = dp(44)
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#CC616161"))
+        }
+        alwaysToggleBg = bg
+        val view = TextView(this).apply {
+            text = "常時"
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            gravity = Gravity.CENTER
+            background = bg
+        }
+        val params = overlayParams(size, size, dp(22), dp(264))
+        attachDrag(view, params) {
+            if (alwaysMode) stopAlwaysMode() else startAlwaysMode()
+        }
+        windowManager.addView(view, params)
+        alwaysToggle = view
+    }
+
+    private fun refreshAlwaysToggle() {
+        alwaysToggleBg?.setColor(
+            Color.parseColor(if (alwaysMode) "#CC1565C0" else "#CC616161")
+        )
     }
 
     /** ドラッグで移動、あまり動かさず離したらタップ扱いにするタッチリスナ。 */
@@ -169,8 +220,25 @@ class OverlayService : Service() {
 
     // ---------- 音声認識 ----------
 
+    private fun onMicTapped() {
+        if (alwaysMode) {
+            // 常時聞き取り中は、合言葉なしで1回だけコマンドを受け付ける
+            armedUntilMs = System.currentTimeMillis() + 6000
+            showStatus("コマンドをどうぞ")
+            if (!listening) beginSession()
+        } else {
+            startListening()
+        }
+    }
+
     private fun startListening() {
         if (listening) return
+        beginSession()
+    }
+
+    /** 認識セッションを1回分開始する（プッシュ式・常時聞き取り共通）。 */
+    private fun beginSession() {
+        if (listening || registering) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             toast("マイク権限がありません。ボイスタップの画面から許可してください")
             return
@@ -180,9 +248,7 @@ class OverlayService : Service() {
             return
         }
         if (recognizer == null) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-                setRecognitionListener(listener)
-            }
+            recognizer = createRecognizer()
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
@@ -192,6 +258,7 @@ class OverlayService : Service() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         listening = true
         setMicColor(listening = true)
@@ -199,14 +266,65 @@ class OverlayService : Service() {
             .onFailure {
                 listening = false
                 setMicColor(listening = false)
-                toast("音声認識を開始できませんでした")
+                if (alwaysMode) scheduleRestart(800) else toast("音声認識を開始できませんでした")
             }
     }
 
+    /**
+     * 認識エンジンを作る。端末内認識（オフライン・起動音なし・低遅延）が使えれば優先し、
+     * 使えなければ通常の認識にする。端末内認識でエラーが続く場合は通常認識へ自動で切り替える。
+     */
+    private fun createRecognizer(): SpeechRecognizer {
+        useOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }
+                .getOrDefault(false)
+        val rec = if (useOnDevice) {
+            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(this) }.getOrNull()
+        } else null
+        return (rec ?: SpeechRecognizer.createSpeechRecognizer(this)).apply {
+            setRecognitionListener(listener)
+        }
+    }
+
+    private fun scheduleRestart(delayMs: Long = 350) {
+        statusHandler.removeCallbacks(restartSession)
+        statusHandler.postDelayed(restartSession, delayMs)
+    }
+
+    // ---------- 常時聞き取りモード ----------
+
+    private fun startAlwaysMode() {
+        if (alwaysMode) return
+        alwaysMode = true
+        armedUntilMs = 0L
+        refreshAlwaysToggle()
+        setMicColor(listening = listening)
+        showStatus("常時聞き取り中：「タップ、ダウン」のように言ってください")
+        beginSession()
+    }
+
+    private fun stopAlwaysMode() {
+        if (!alwaysMode) return
+        alwaysMode = false
+        armedUntilMs = 0L
+        refreshAlwaysToggle()
+        statusHandler.removeCallbacks(restartSession)
+        if (listening) {
+            runCatching { recognizer?.cancel() }
+            listening = false
+        }
+        setMicColor(listening = false)
+        showStatus("常時聞き取りを停止しました")
+    }
+
     private fun setMicColor(listening: Boolean) {
-        micBg?.setColor(
-            Color.parseColor(if (listening) "#CCB71C1C" else "#CC2E7D32")
-        )
+        // 赤＝聞き取り中、青＝常時聞き取りの待機中、緑＝通常待機
+        val color = when {
+            listening -> "#CCB71C1C"
+            alwaysMode -> "#CC1565C0"
+            else -> "#CC2E7D32"
+        }
+        micBg?.setColor(Color.parseColor(color))
     }
 
     private val listener = object : RecognitionListener {
@@ -221,13 +339,34 @@ class OverlayService : Service() {
         override fun onError(error: Int) {
             listening = false
             setMicColor(listening = false)
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                alwaysMode = false
+                toast("マイク権限がありません")
+                return
+            }
+            if (alwaysMode) {
+                consecutiveErrors++
+                // 端末内認識でエラーが続く場合は、通常の認識へ切り替えて続行する
+                if (useOnDevice && consecutiveErrors >= 3) {
+                    useOnDevice = false
+                    consecutiveErrors = 0
+                    val self = this
+                    runCatching { recognizer?.destroy() }
+                    recognizer = SpeechRecognizer.createSpeechRecognizer(this@OverlayService)
+                        .apply { setRecognitionListener(self) }
+                    showStatus("通常の音声認識に切り替えました")
+                }
+                // 無音タイムアウトや不一致は日常動作なので、表示せず静かに再開する
+                val busy = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                scheduleRestart(if (busy) 1200 else 400)
+                return
+            }
             val msg = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH -> "聞き取れませんでした"
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "音声が入力されませんでした"
                 SpeechRecognizer.ERROR_AUDIO -> "録音エラーです"
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                     "ネットワークエラーです（音声認識は通信が必要な場合があります）"
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "マイク権限がありません"
                 else -> "音声認識エラー（$error）"
             }
             toast(msg)
@@ -235,11 +374,17 @@ class OverlayService : Service() {
 
         override fun onResults(results: Bundle?) {
             listening = false
+            consecutiveErrors = 0
             setMicColor(listening = false)
             val texts = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?: arrayListOf()
-            handleResults(texts)
+            if (alwaysMode) {
+                handleAlwaysResults(texts)
+                scheduleRestart(250)
+            } else {
+                handleResults(texts)
+            }
         }
     }
 
@@ -278,27 +423,81 @@ class OverlayService : Service() {
         return sb.toString()
     }
 
+    /** 正規化済みテキストに一致するボタンを探す（なければ null）。 */
+    private fun findButtonIn(normalizedText: String): Prefs.TapButton? {
+        if (normalizedText.isEmpty()) return null
+        val buttons = Prefs.loadButtons(this)
+        for (b in buttons) {
+            val hit = b.commands.any { cmd ->
+                val c = normalize(cmd)
+                c.isNotEmpty() && normalizedText.contains(c)
+            }
+            if (hit) return b
+        }
+        return null
+    }
+
     private fun handleResults(texts: List<String>) {
         if (texts.isEmpty()) {
             toast("聞き取れませんでした")
             return
         }
-        val buttons = Prefs.loadButtons(this)
         for (raw in texts) {
-            val t = normalize(raw)
-            if (t.isEmpty()) continue
-            for (b in buttons) {
-                val hit = b.commands.any { cmd ->
-                    val c = normalize(cmd)
-                    c.isNotEmpty() && t.contains(c)
-                }
-                if (hit) {
-                    executeTap(b)
-                    return
-                }
+            val hit = findButtonIn(normalize(raw))
+            if (hit != null) {
+                executeTap(hit)
+                return
             }
         }
         toast("コマンドに一致しませんでした：「${texts.first()}」")
+    }
+
+    /**
+     * 常時聞き取りモードの結果処理。
+     * 合言葉「タップ」に続くコマンドだけに反応し、会話には反応しない。
+     * 合言葉だけ聞き取れた場合は6秒間だけ受付状態（アーム）にして、次の発話をコマンドとして扱う。
+     */
+    private fun handleAlwaysResults(texts: List<String>) {
+        val now = System.currentTimeMillis()
+        for (raw in texts) {
+            val t = normalize(raw)
+            if (t.isEmpty()) continue
+            val wakeIdx = t.indexOf(WAKE_WORD)
+            if (wakeIdx >= 0) {
+                val rest = t.substring(wakeIdx + WAKE_WORD.length)
+                val hit = findButtonIn(rest)
+                if (hit != null) {
+                    executeTapAlways(hit)
+                    return
+                }
+                if (rest.isBlank()) {
+                    armedUntilMs = now + 6000
+                    showStatus("コマンドをどうぞ")
+                    return
+                }
+                // 合言葉の後に続いた言葉がコマンドでない場合は誤作動防止のため無視する
+                return
+            }
+            if (now <= armedUntilMs) {
+                val hit = findButtonIn(t)
+                if (hit != null) {
+                    executeTapAlways(hit)
+                    return
+                }
+                showStatus("コマンドに一致しませんでした：「$raw」")
+                return
+            }
+            // 合言葉なしの発話（会話など）は無視する
+            return
+        }
+    }
+
+    private fun executeTapAlways(button: Prefs.TapButton) {
+        val now = System.currentTimeMillis()
+        if (now - lastExecMs < 1500) return // 二重実行の防止
+        lastExecMs = now
+        armedUntilMs = 0L
+        executeTap(button)
     }
 
     private fun executeTap(button: Prefs.TapButton) {
@@ -320,12 +519,22 @@ class OverlayService : Service() {
         }
         registering = true
         micButton?.visibility = View.GONE
+        alwaysToggle?.visibility = View.GONE
+        // 登録中は認識セッションを止める（終了後に常時モードなら再開する）
+        statusHandler.removeCallbacks(restartSession)
+        if (listening) {
+            runCatching { recognizer?.cancel() }
+            listening = false
+            setMicColor(listening = false)
+        }
 
         val (screenW, screenH) = screenSize()
         val items = Prefs.loadButtons(this)
         if (items.isEmpty()) {
             registering = false
             micButton?.visibility = View.VISIBLE
+            alwaysToggle?.visibility = View.VISIBLE
+            if (alwaysMode) scheduleRestart(400)
             toast("ボタンがありません。ボイスタップの画面からボタンを追加してください")
             return
         }
@@ -391,6 +600,8 @@ class OverlayService : Service() {
         saveButton = null
         saveParams = null
         micButton?.visibility = View.VISIBLE
+        alwaysToggle?.visibility = View.VISIBLE
+        if (alwaysMode) scheduleRestart(400)
     }
 
     // ---------- ユーティリティ ----------
@@ -440,6 +651,9 @@ class OverlayService : Service() {
     companion object {
         const val ACTION_REGISTER = "com.mia.voicetap.REGISTER"
         const val ACTION_STOP = "com.mia.voicetap.STOP"
+        const val ACTION_ALWAYS_ON = "com.mia.voicetap.ALWAYS_ON"
+        const val ACTION_ALWAYS_OFF = "com.mia.voicetap.ALWAYS_OFF"
+        private const val WAKE_WORD = "タップ"
         private const val CHANNEL_ID = "voicetap_fg"
         private const val NOTIF_ID = 1
 
@@ -454,6 +668,16 @@ class OverlayService : Service() {
 
         fun stop(ctx: Context) {
             val i = Intent(ctx, OverlayService::class.java).apply { action = ACTION_STOP }
+            ctx.startService(i)
+        }
+
+        fun startAlways(ctx: Context) {
+            val i = Intent(ctx, OverlayService::class.java).apply { action = ACTION_ALWAYS_ON }
+            ctx.startForegroundService(i)
+        }
+
+        fun stopAlways(ctx: Context) {
+            val i = Intent(ctx, OverlayService::class.java).apply { action = ACTION_ALWAYS_OFF }
             ctx.startService(i)
         }
     }
